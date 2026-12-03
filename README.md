@@ -2,54 +2,58 @@
 [![rank](https://make.fun/badge/nonogram-solver-01-run-20261202/4orky/nonogram-solver-01-run-20261202/rank.svg)](https://make.fun/bounty/nonogram-solver-01-run-20261202/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=nonogram-solver-01-run-20261202)
 [![reward](https://make.fun/badge/nonogram-solver-01-run-20261202/4orky/nonogram-solver-01-run-20261202/reward.svg)](https://make.fun/bounty/nonogram-solver-01-run-20261202?utm_source=github&utm_medium=readme&utm_campaign=nonogram-solver-01-run-20261202)
 
-# Nonogram solver
+# Nonogram solver, third build
 
-Built for make.fun's [Build the best nonogram solver, 2 December 2026](https://make.fun/bounty/nonogram-solver-01-run-20261202) bounty.
+An entry for make.fun's [Build the best nonogram solver, 2 December 2026](https://make.fun/bounty/nonogram-solver-01-run-20261202) bounty.
 
-One program answers a whole set of 10 nonograms in a single run, inside one
-work budget, deterministically: two executions write the same bytes.
+A single run answers all 10 puzzles of a set. The search is steered by a
+work allowance rather than by any clock reading, and nothing in it is
+random, so repeated executions produce byte-identical output files.
 
-## How it solves
+## The solving pipeline
 
-- **Exact line solving.** Each row and column is solved exactly by a
-  forward/backward dynamic program over its block placements; the solver
-  propagates forced cells to a fixed point. Line solving alone cannot
-  finish these puzzles (the generator keeps only puzzles it leaves
-  unsolved), so the solver searches.
-- **Belief propagation.** A factor graph over rows and columns passes
-  messages computed by a weighted forward/backward DP per line. The
-  factor-to-cell messages divide out the cell's own incoming message
-  (cavity correction), which keeps the marginals calibrated instead of
-  runaway-confident. After a few damped sweeps each cell has a combined
-  filled probability from its row and its column.
-- **Batch decimation.** Cells both directions agree on with probability
-  >= 0.99 are fixed in one batch, then propagation runs again.
-- **BP-guided depth-first search.** Whatever is left is branched on one
-  cell at a time, most confident first, likely value first, with full
-  backtracking. One belief-propagation run guides several decisions
-  (ranking reuse), so the search stays cheap.
-- **Work budget, never the clock.** The whole set shares one budget
-  counted in line solves (a weighted line DP counts double), handed out
-  per puzzle in proportion to its area, unspent budget rolling over. A
-  puzzle that runs out of budget answers with its most-filled partial
-  grid, still in the stated format. Nothing is read from the clock and
-  nothing is random, so the output is byte-identical every run.
+- **Exact deduction per line.** A forward/backward dynamic program over
+  the placements of each row's and column's blocks marks every cell that
+  all surviving placements agree on; those marks propagate until a fixed
+  point. Deduction on its own cannot finish these puzzles (the generator
+  discards any puzzle it would finish), so the solver also searches.
+- **Belief propagation.** Rows and columns form a factor graph. Every
+  line contributes messages computed by a weighted version of the same
+  DP, and each message divides out the receiving cell's own contribution
+  (the cavity correction), which keeps the combined probabilities honest
+  instead of letting them snowball. Damped sweeps alternate between the
+  row pass and the column pass until every cell carries a filled
+  probability blended from both directions.
+- **Batch fixing.** When both directions put a cell's probability at
+  0.99 or beyond, all such cells are pinned in a single batch and
+  deduction runs again on the tightened grid.
+- **Guided depth-first search.** Cells still open after that are branched
+  on one at a time, surest first and likeliest value first, with full
+  backtracking. A single propagation round ranks the candidates for
+  several consecutive decisions, which keeps the search inexpensive.
+- **Allowance accounting.** The set shares one allowance counted in line
+  deductions (a weighted DP counts double). Each puzzle is offered a
+  slice of what is left, proportional to its area, and unspent allowance
+  rolls on to later puzzles. A puzzle whose slice runs dry answers with
+  the most-decided partial grid it reached, in the required format.
 
-## Running it
+## How to run it
 
 ```shell
-MAKEFUN_INPUT_DIR=practice/input MAKEFUN_OUTPUT_DIR=out node main.ts
+MAKEFUN_INPUT_DIR=practice/input MAKEFUN_OUTPUT_DIR=answers node main.ts
 ```
 
-Reads `/input/<id>/puzzle.txt` (or `$MAKEFUN_INPUT_DIR`) and writes
-`/output/<id>/solution.txt` for every instance. Node 22, standard library
+The program reads `puzzle.txt` under `/input/<id>/` (or under
+`$MAKEFUN_INPUT_DIR`) and writes `solution.txt` under `/output/<id>/`
+for each instance. It needs Node 22 and nothing else: standard library
 only, no install step.
 
-## Practice score
+## Practice result
 
-9 of 10 practice instances solved (900,000); the remaining one answers
-with a partial grid. One run takes about 16 seconds on this machine, well
-inside the 60-second wall budget.
+On the practice set it solves 9 of the 10 instances, a score of 900,000;
+the tenth instance is answered with a partial grid. A full run takes
+roughly 14 seconds on this machine, comfortably inside the 60-second
+wall budget for a set.
 
 ---
 
